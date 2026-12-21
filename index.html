@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SkyTrack">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1220">
+<link rel="apple-touch-icon" id="icon">
+<title>SKYTRACK PRO</title>
+<style>
+:root{--bg:#0b1220;--panel:#142238;--panel2:#1c2e48;--blue:#3285f6;--white:#f1f5f9;
+--muted:#94a3b8;--green:#22c55e;--orange:#f59e0b;--red:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--white);font-family:-apple-system,Arial,sans-serif;
+display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{background:var(--panel);padding:10px 14px}
+header h1{margin:0;font-size:20px}
+header small{color:#60a5fa;font-weight:bold;font-size:10px}
+.row{display:flex;gap:8px;padding:8px 12px;align-items:center;flex-wrap:wrap}
+input,select{padding:10px;border-radius:8px;border:0;font-size:16px;min-width:0}
+button{padding:11px 14px;border:0;border-radius:8px;font-weight:bold;color:var(--white);
+background:var(--panel2);font-size:14px}
+button.main{background:var(--blue)}
+button:disabled{opacity:.6}
+#status{color:var(--orange);font-size:13px}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;padding:0 12px 8px}
+.card{background:var(--panel);border-radius:10px;padding:10px;text-align:center}
+.card span{display:block;color:var(--muted);font-size:10px;font-weight:bold}
+.card b{font-size:24px}
+.tabs{display:flex;overflow-x:auto;gap:4px;padding:6px 12px}
+.tabs button{white-space:nowrap}
+.tabs button.active{background:var(--blue)}
+.page{padding:6px 12px 20px}
+.page h2{font-size:16px;margin:14px 0 8px}
+.scroll{overflow-x:auto;background:var(--panel);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{background:var(--panel2);padding:8px;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--panel2);white-space:nowrap;text-align:center}
+tr{cursor:pointer}
+.bar{display:flex;align-items:center;gap:8px;margin:10px 0}
+.bar .name{width:80px;font-size:14px}
+.bar .fill{height:22px;border-radius:4px;min-width:2px}
+.alert{background:var(--panel);padding:10px;border-radius:8px;margin-bottom:6px;font-size:14px}
+.note{color:var(--muted);font-size:12px}
+#map{width:100%;height:55vh;background:#101e31;border-radius:10px;display:block}
+.bottom{background:var(--panel);padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+display:flex;flex-direction:column;gap:8px}
+.brow{display:flex;gap:8px}
+.brow input{flex:1}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);padding:20px;
+overflow:auto;z-index:10}
+#modal pre{background:var(--panel);padding:16px;border-radius:10px;white-space:pre-wrap;
+font-size:14px;margin:0 auto;max-width:560px}
+footer{text-align:center;color:#64748b;font-size:10px;padding:10px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>✈ SKYTRACK PRO</h1>
+<small>FLIGHT INTELLIGENCE SYSTEM</small>
+</header>
+
+<div class="row">
+<input id="key" type="password" placeholder="API KEY (Aviationstack)" style="flex:1;min-width:150px">
+<select id="airport">
+<option>GVA</option><option>CDG</option><option>ZRH</option><option>LHR</option><option>JFK</option>
+</select>
+<span id="status">Not connected</span>
+</div>
+
+<main>
+<div class="cards">
+<div class="card"><span>TOTAL FLIGHTS</span><b id="sTotal">0</b></div>
+<div class="card"><span>DELAYED</span><b id="sDelayed" style="color:var(--orange)">0</b></div>
+<div class="card"><span>CANCELLED</span><b id="sCancelled" style="color:var(--red)">0</b></div>
+<div class="card"><span>ON TIME</span><b id="sOnTime" style="color:var(--green)">0</b></div>
+<div class="card"><span>IN FLIGHT</span><b id="sFlying" style="color:var(--blue)">0</b></div>
+</div>
+
+<div class="tabs">
+<button id="tab_dash" class="active" onclick="showTab('dash')">DASHBOARD</button>
+<button id="tab_map" onclick="showTab('map')">AIRCRAFT MAP</button>
+<button id="tab_stats" onclick="showTab('stats')">STATISTICS</button>
+<button id="tab_hist" onclick="showTab('hist')">HISTORY</button>
+<button id="tab_alerts" onclick="showTab('alerts')">ALERTS</button>
+</div>
+
+<div id="page_dash" class="page">
+<h2>DEPARTURES</h2>
+<div class="scroll"><table id="tDep"></table></div>
+<h2>ARRIVALS</h2>
+<div class="scroll"><table id="tArr"></table></div>
+<p class="note">Tap a flight to see its detailed sheet.</p>
+</div>
+
+<div id="page_map" class="page" style="display:none">
+<h2>WORLD RADAR - AVAILABLE GPS POSITIONS</h2>
+<p class="note">Simplified longitude / latitude projection. Tap an aircraft to display its sheet.</p>
+<canvas id="map"></canvas>
+</div>
+
+<div id="page_stats" class="page" style="display:none">
+<h2>STATUS BREAKDOWN</h2>
+<div id="graph"></div>
+<p id="summary" style="line-height:1.7;font-size:15px">Waiting for data...</p>
+<p class="note">Statistics calculated from the retrieved flights.</p>
+</div>
+
+<div id="page_hist" class="page" style="display:none">
+<h2>OBSERVATION HISTORY</h2>
+<p class="note">Local history of flights observed by SkyTrack. This is not a complete aviation history.</p>
+<div class="scroll"><table id="tHist"></table></div>
+</div>
+
+<div id="page_alerts" class="page" style="display:none">
+<h2>NOTIFICATION CENTER</h2>
+<div id="alertList"></div>
+</div>
+
+<footer>SKYTRACK PRO | AVIATIONSTACK API | VERSION 3.0 | Automatic refresh: every 16 hours</footer>
+</main>
+
+<div class="bottom">
+<div class="brow">
+<button id="btnRefresh" class="main" style="flex:1" onclick="refresh()">↻ REFRESH FLIGHTS</button>
+<button onclick="allFlights()">ALL FLIGHTS</button>
+</div>
+<div class="brow">
+<input id="search" placeholder="Flight, airline or airport code"
+onkeydown="if(event.key==='Enter')searchFlights()">
+<button onclick="searchFlights()">⌕ SEARCH FLIGHTS</button>
+</div>
+</div>
+
+<div id="modal" onclick="this.style.display='none'"><pre id="modalTxt"></pre></div>
+
+<script>
+var API_URL = "https://api.aviationstack.com/v1/flights";
+var MAX_HISTORY = 3000;
+var AUTO_REFRESH_MS = 16 * 60 * 60 * 1000;
+var COLORS = {delayed:"var(--orange)", cancelled:"var(--red)", normal:"var(--green)",
+              flying:"#60a5fa", unknown:"var(--muted)"};
+
+function $(id){ return document.getElementById(id); }
+
+// ---------- SAVING (stored on the phone) ----------
+function load(name, def){
+  try{ var v = localStorage.getItem(name); return v ? JSON.parse(v) : def; }
+  catch(e){ return def; }
+}
+function store(name, val){
+  try{ localStorage.setItem(name, JSON.stringify(val)); }catch(e){}
+}
+
+var departures = [], arrivals = [];
+var history = load("skytrack_history", []);
+var alerts = load("skytrack_alerts", []);
+var oldStates = load("skytrack_states", {});
+var loading = false;
+var planes = [];
+
+function saveAll(){
+  store("skytrack_history", history.slice(-MAX_HISTORY));
+  store("skytrack_alerts", alerts.slice(-500));
+  store("skytrack_states", oldStates);
+}
+
+// ---------- TOOLS ----------
+function dep(f){ return f.departure || {}; }
+function arr(f){ return f.arrival || {}; }
+function val(o, k){ return (o && o[k]) || "-"; }
+function fmtTime(d){ return d ? String(d).slice(11, 16) : "--:--"; }
+function flightNumber(f){ var i = f.flight || {}; return i.iata || i.icao || "Unknown"; }
+function airline(f){ var a = f.airline || {}; return a.name || "Unknown"; }
+function flightId(f){
+  return flightNumber(f) + "|" + String(dep(f).iata) + "|" + String(dep(f).scheduled);
+}
+
+function getStatus(f, direction){
+  var s = f.flight_status;
+  if(s === "cancelled") return "Cancelled";
+  if(s === "landed") return "Landed";
+  if(s === "active") return "In flight";
+  var delay = (direction === "departure" ? dep(f) : arr(f)).delay;
+  if(typeof delay === "number" && delay > 0) return "Delayed " + Math.trunc(delay) + " min";
+  if(s === "scheduled") return "On time";
+  return "Unknown";
+}
+
+function statusCategory(st){
+  if(st.indexOf("Delayed") === 0) return "delayed";
+  if(st === "Cancelled") return "cancelled";
+  if(st === "On time" || st === "Landed") return "normal";
+  if(st === "In flight") return "flying";
+  return "unknown";
+}
+
+function detailsText(f, direction){
+  var d = dep(f), a = arr(f), ac = f.aircraft || {}, live = f.live || {}, info = f.flight || {};
+  return "FLIGHT NUMBER : " + flightNumber(f) +
+  "\n\nAIRLINE : " + airline(f) +
+  "\n\nORIGIN : " + val(d, "airport") + "\nCODE : " + val(d, "iata") +
+  "\n\nDESTINATION : " + val(a, "airport") + "\nCODE : " + val(a, "iata") +
+  "\n\nSCHEDULED DEPARTURE : " + fmtTime(d.scheduled) +
+  "\nESTIMATED DEPARTURE : " + fmtTime(d.estimated) +
+  "\nACTUAL DEPARTURE : " + fmtTime(d.actual) +
+  "\n\nSCHEDULED ARRIVAL : " + fmtTime(a.scheduled) +
+  "\nESTIMATED ARRIVAL : " + fmtTime(a.estimated) +
+  "\n\nDEPARTURE TERMINAL : " + val(d, "terminal") +
+  "\nDEPARTURE GATE : " + val(d, "gate") +
+  "\n\nSTATUS : " + getStatus(f, direction) +
+  "\n\nAIRCRAFT : " + val(ac, "registration") +
+  "\nTYPE : " + val(ac, "iata") +
+  "\n\nGPS POSITION :\nLatitude : " + val(live, "latitude") +
+  "\nLongitude : " + val(live, "longitude") +
+  "\n\nALTITUDE : " + val(live, "altitude") + " feet" +
+  "\nSPEED : " + val(live, "speed") + " km/h" +
+  "\n\nICAO IDENTIFIER : " + val(info, "icao");
+}
+
+function showDetails(f, direction){
+  $("modalTxt").textContent = detailsText(f, direction);
+  $("modal").style.display = "block";
+}
+
+function setStatus(text, color){
+  $("status").textContent = text;
+  $("status").style.color = color;
+}
+
+// ---------- AVIATIONSTACK API ----------
+async function apiRequest(key, code, direction){
+  var p = new URLSearchParams({access_key: key, limit: 100});
+  p.set(direction === "departure" ? "dep_iata" : "arr_iata", code);
+  var r = await fetch(API_URL + "?" + p.toString());
+  var data = await r.json();
+  if(data.error) throw new Error(data.error.message || "API error");
+  return data.data || [];
+}
+
+// ---------- TABLES ----------
+function renderTable(id, flights, direction){
+  var t = $(id);
+  t.innerHTML = "";
+  var head = t.insertRow();
+  ["FLIGHT","AIRLINE","ROUTE","SCHEDULED","ESTIMATED","TERMINAL","GATE","STATUS"].forEach(function(h){
+    var th = document.createElement("th");
+    th.textContent = h;
+    head.appendChild(th);
+  });
+  flights.forEach(function(f){
+    var d = dep(f), a = arr(f);
+    var src = direction === "departure" ? d : a;
+    var status = getStatus(f, direction);
+    var tr = t.insertRow();
+    [flightNumber(f), airline(f), (d.iata || "?") + " → " + (a.iata || "?"),
+     fmtTime(src.scheduled), fmtTime(src.estimated || src.scheduled),
+     src.terminal || "-", src.gate || "-", status
+    ].forEach(function(x){ tr.insertCell().textContent = x; });
+    tr.style.color = COLORS[statusCategory(status)];
+    tr.onclick = function(){ showDetails(f, direction); };
+  });
+}
+
+function renderTables(){
+  renderTable("tDep", departures, "departure");
+  renderTable("tArr", arrivals, "arrival");
+}
+
+function searchFlights(){
+  var term = $("search").value.trim().toLowerCase();
+  function filt(list){
+    if(!term) return list;
+    return list.filter(function(f){
+      return (flightNumber(f) + " " + airline(f) + " " + (dep(f).iata || "") + " " +
+              (arr(f).iata || "")).toLowerCase().indexOf(term) >= 0;
+    });
+  }
+  renderTable("tDep", filt(departures), "departure");
+  renderTable("tArr", filt(arrivals), "arrival");
+}
+
+function allFlights(){
+  $("search").value = "";
+  renderTables();
+}
+
+// ---------- STATISTICS ----------
+function allList(){
+  return departures.map(function(f){ return [f, "departure"]; })
+    .concat(arrivals.map(function(f){ return [f, "arrival"]; }));
+}
+
+function renderStats(){
+  var list = allList();
+  var cat = {normal:0, delayed:0, cancelled:0, flying:0, unknown:0};
+  var onTime = 0, cancelled = 0, flying = 0;
+  list.forEach(function(x){
+    var st = getStatus(x[0], x[1]);
+    cat[statusCategory(st)]++;
+    if(st === "On time") onTime++;
+    if(x[0].flight_status === "cancelled") cancelled++;
+    if(x[0].flight_status === "active") flying++;
+  });
+  var total = list.length;
+
+  $("sTotal").textContent = total;
+  $("sDelayed").textContent = cat.delayed;
+  $("sCancelled").textContent = cancelled;
+  $("sOnTime").textContent = onTime;
+  $("sFlying").textContent = flying;
+
+  var names = [["On time","normal","var(--green)"],["Delayed","delayed","var(--orange)"],
+               ["Cancelled","cancelled","var(--red)"],["In flight","flying","var(--blue)"],
+               ["Other","unknown","var(--muted)"]];
+  var max = Math.max(1, cat.normal, cat.delayed, cat.cancelled, cat.flying, cat.unknown);
+  var html = "";
+  names.forEach(function(n){
+    var w = Math.round(cat[n[1]] / max * 70);
+    html += '<div class="bar"><div class="name">' + n[0] + '</div>' +
+            '<div class="fill" style="width:' + w + '%;background:' + n[2] + '"></div>' +
+            '<div>' + cat[n[1]] + '</div></div>';
+  });
+  $("graph").innerHTML = html;
+
+  var pct = total ? (cat.normal / total * 100).toFixed(1) : "0.0";
+  $("summary").innerHTML = "DEPARTURES : " + departures.length +
+    "<br>ARRIVALS : " + arrivals.length +
+    "<br>TOTAL : " + total +
+    "<br>DELAYS : " + cat.delayed +
+    "<br>CANCELLATIONS : " + cat.cancelled +
+    "<br>ON-TIME FLIGHTS : " + cat.normal +
+    "<br>PUNCTUALITY OF RETRIEVED FLIGHTS : " + pct + "%";
+}
+
+// ---------- MAP ----------
+function renderMap(){
+  var c = $("map");
+  var w = c.clientWidth, h = c.clientHeight;
+  if(w < 50) return;
+  var dpr = window.devicePixelRatio || 1;
+  c.width = w * dpr;
+  c.height = h * dpr;
+  var g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  g.strokeStyle = "#263b55";
+  g.lineWidth = 1;
+  for(var i = 1; i < 12; i++){
+    g.beginPath(); g.moveTo(w * i / 12, 0); g.lineTo(w * i / 12, h); g.stroke();
+  }
+  for(var j = 1; j < 7; j++){
+    g.beginPath(); g.moveTo(0, h * j / 7); g.lineTo(w, h * j / 7); g.stroke();
+  }
+
+  g.fillStyle = "#64748b";
+  g.font = "10px Arial";
+  g.textAlign = "left";
+  [-60, -30, 0, 30, 60].forEach(function(lat){
+    g.fillText(lat + "°", 6, (90 - lat) / 180 * h - 4);
+  });
+
+  g.fillStyle = "#93c5fd";
+  g.font = "bold 12px Arial";
+  g.textAlign = "center";
+  g.fillText("RADAR MAP - WORLD", w / 2, 18);
+
+  planes = [];
+  allList().forEach(function(x){
+    var f = x[0], live = f.live || {};
+    var lat = live.latitude, lon = live.longitude;
+    if(typeof lat !== "number" || typeof lon !== "number") return;
+    if(lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+    var px = (lon + 180) / 360 * w, py = (90 - lat) / 180 * h;
+    planes.push({x: px, y: py, f: f, dir: x[1]});
+
+    g.beginPath();
+    g.arc(px, py, 7, 0, Math.PI * 2);
+    g.fillStyle = f.flight_status === "cancelled" ? "#ef4444" : "#3285f6";
+    g.fill();
+    g.strokeStyle = "#f1f5f9";
+    g.stroke();
+
+    g.fillStyle = "#f1f5f9";
+    g.font = "10px Arial";
+    g.textAlign = "left";
+    g.fillText(flightNumber(f), px + 11, py - 9);
+  });
+
+  g.fillStyle = "#22c55e";
+  g.font = "bold 12px Arial";
+  g.textAlign = "left";
+  g.fillText(planes.length + " aircraft with GPS coordinates available", 10, h - 10);
+}
+
+$("map").addEventListener("click", function(e){
+  var r = this.getBoundingClientRect();
+  var x = e.clientX - r.left, y = e.clientY - r.top;
+  var best = null, bd = 28;
+  planes.forEach(function(p){
+    var d = Math.hypot(p.x - x, p.y - y);
+    if(d < bd){ bd = d; best = p; }
+  });
+  if(best) showDetails(best.f, best.dir);
+});
+
+// ---------- HISTORY AND ALERTS ----------
+function renderHistory(){
+  var t = $("tHist");
+  t.innerHTML = "";
+  var head = t.insertRow();
+  ["OBSERVED ON","FLIGHT","AIRLINE","ORIGIN","DESTINATION","STATUS"].forEach(function(h){
+    var th = document.createElement("th");
+    th.textContent = h;
+    head.appendChild(th);
+  });
+  history.slice(-300).reverse().forEach(function(i){
+    var tr = t.insertRow();
+    [i.date, i.number, i.airline, i.origin, i.destination, i.status].forEach(function(x){
+      tr.insertCell().textContent = x;
+    });
+  });
+}
+
+function renderAlerts(){
+  var zone = $("alertList");
+  zone.innerHTML = "";
+  if(!alerts.length){
+    zone.textContent = "No alerts for now.";
+    return;
+  }
+  alerts.slice(-300).reverse().forEach(function(a){
+    var d = document.createElement("div");
+    d.className = "alert";
+    d.textContent = a;
+    zone.appendChild(d);
+  });
+}
+
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+function nowStr(withSeconds){
+  var d = new Date();
+  var s = pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " +
+          pad(d.getHours()) + ":" + pad(d.getMinutes());
+  return withSeconds ? s + ":" + pad(d.getSeconds()) : s;
+}
+
+function analyzeAlerts(list){
+  var newStates = Object.assign({}, oldStates);
+  var fresh = [];
+  list.forEach(function(x){
+    var f = x[0], id = flightId(f), status = getStatus(f, x[1]);
+    var prev = oldStates[id];
+    if(prev && prev !== status){
+      if(status.indexOf("Delayed") === 0 || status === "Cancelled"){
+        fresh.push(nowStr(false) + " | " + flightNumber(f) + " | " + prev + " → " + status);
+      }
+    }
+    newStates[id] = status;
+  });
+  oldStates = newStates;
+  fresh.forEach(function(t){ alerts.push(t); });
+  return fresh;
+}
+
+// ---------- FULL UPDATE ----------
+function updateInterface(newFlights, code){
+  departures = newFlights.filter(function(f){ return dep(f).iata === code; });
+  arrivals = newFlights.filter(function(f){ return arr(f).iata === code; });
+
+  var uniques = {};
+  allList().forEach(function(x){ uniques[flightId(x[0])] = x; });
+  var list = Object.keys(uniques).map(function(k){ return uniques[k]; });
+
+  var fresh = analyzeAlerts(list);
+
+  list.forEach(function(x){
+    var f = x[0];
+    history.push({
+      date: nowStr(true),
+      number: flightNumber(f),
+      airline: airline(f),
+      origin: dep(f).iata || "-",
+      destination: arr(f).iata || "-",
+      status: getStatus(f, "departure")
+    });
+  });
+  if(history.length > MAX_HISTORY) history = history.slice(-MAX_HISTORY);
+
+  saveAll();
+  renderTables();
+  renderStats();
+  renderMap();
+  renderHistory();
+  renderAlerts();
+
+  if(fresh.length) alert("SKYTRACK ALERT\n\n" + fresh.slice(0, 5).join("\n\n"));
+}
+
+// ---------- REFRESH ----------
+async function refresh(){
+  if(loading) return;
+  var key = $("key").value.trim();
+  var code = $("airport").value;
+  if(!key){ alert("Enter your Aviationstack key."); return; }
+  try{
+    localStorage.setItem("skytrack_key", key);
+    localStorage.setItem("skytrack_airport", code);
+  }catch(e){}
+
+  loading = true;
+  $("btnRefresh").disabled = true;
+  $("btnRefresh").textContent = "LOADING...";
+  setStatus("Connecting...", "var(--orange)");
+
+  var results = [], errors = [];
+  var dirs = ["departure", "arrival"];
+  for(var i = 0; i < dirs.length; i++){
+    try{
+      var part = await apiRequest(key, code, dirs[i]);
+      results = results.concat(part);
+    }catch(e){
+      errors.push(dirs[i] + " : " + e.message);
+    }
+  }
+
+  loading = false;
+  $("btnRefresh").disabled = false;
+  $("btnRefresh").textContent = "↻ REFRESH FLIGHTS";
+
+  if(results.length){
+    updateInterface(results, code);
+    setStatus("Connected - " + new Date().toLocaleTimeString(), "var(--green)");
+    if(errors.length) alert("Partial results\n" + errors.join("\n"));
+  }else{
+    setStatus("API error", "var(--red)");
+    alert(errors.length ? errors.join("\n") : "No flights returned by the API.");
+  }
+}
+
+// ---------- TABS ----------
+function showTab(n){
+  ["dash","map","stats","hist","alerts"].forEach(function(x){
+    $("page_" + x).style.display = (x === n) ? "block" : "none";
+    $("tab_" + x).classList.toggle("active", x === n);
+  });
+  if(n === "map") renderMap();
+}
+
+// ---------- STARTUP ----------
+(function(){
+  var c = document.createElement("canvas");
+  c.width = c.height = 180;
+  var g = c.getContext("2d");
+  g.fillStyle = "#142238";
+  g.fillRect(0, 0, 180, 180);
+  g.fillStyle = "#3285f6";
+  g.font = "110px Arial";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("✈", 90, 95);
+  $("icon").href = c.toDataURL("image/png");
+})();
+
+try{
+  $("key").value = localStorage.getItem("skytrack_key") || "";
+  var savedAirport = localStorage.getItem("skytrack_airport");
+  if(savedAirport) $("airport").value = savedAirport;
+}catch(e){}
+
+renderTables();
+renderStats();
+renderHistory();
+renderAlerts();
+
+setInterval(function(){
+  if($("key").value.trim()) refresh();
+}, AUTO_REFRESH_MS);
+
+window.addEventListener("resize", renderMap);
+</script>
+</body>
+</html>
